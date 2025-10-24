@@ -1,0 +1,268 @@
+// PlantStore - Single-file React + Redux demo
+// This file contains a complete React app (App.jsx) with Redux Toolkit and React Router.
+// In a real project, split into multiple files (src/index.js, src/App.jsx, src/redux/*.js, etc.).
+
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import { BrowserRouter, Routes, Route, Link, useNavigate } from 'react-router-dom';
+import { Provider, useDispatch, useSelector } from 'react-redux';
+import { configureStore, createSlice } from '@reduxjs/toolkit';
+import './styles.css'; // assume basic CSS - add your own
+
+// --------------------------
+// Data: six unique houseplants
+// --------------------------
+const initialProducts = [
+  { id: 'p1', name: 'Fiddle Leaf Fig', price: 45.0, category: 'Air Purifying', img: 'https://images.unsplash.com/photo-1519710164239-da123dc03ef4?w=400&h=300&fit=crop' },
+  { id: 'p2', name: 'Snake Plant', price: 25.0, category: 'Low Light', img: 'https://images.unsplash.com/photo-1501004318641-b39e6451bec6?w=400&h=300&fit=crop' },
+  { id: 'p3', name: 'Monstera Deliciosa', price: 55.0, category: 'Air Purifying', img: 'https://images.unsplash.com/photo-1524594154901-0b6c3a2e2f28?w=400&h=300&fit=crop' },
+  { id: 'p4', name: 'Pothos', price: 18.0, category: 'Pet Friendly', img: 'https://images.unsplash.com/photo-1524594154883-326a2b6c7d27?w=400&h=300&fit=crop' },
+  { id: 'p5', name: 'ZZ Plant', price: 30.0, category: 'Low Light', img: 'https://images.unsplash.com/photo-1511988617509-a57c8a288659?w=400&h=300&fit=crop' },
+  { id: 'p6', name: 'Spider Plant', price: 15.0, category: 'Pet Friendly', img: 'https://images.unsplash.com/photo-1472130147835-3b06a1fd3e86?w=400&h=300&fit=crop' }
+];
+
+// --------------------------
+// Redux: productsSlice (read-only) and cartSlice
+// --------------------------
+const productsSlice = createSlice({
+  name: 'products',
+  initialState: initialProducts,
+  reducers: {}
+});
+
+const cartSlice = createSlice({
+  name: 'cart',
+  initialState: {
+    items: {} // { productId: { ...product, quantity } }
+  },
+  reducers: {
+    addItem: (state, action) => {
+      const p = action.payload;
+      if (state.items[p.id]) {
+        state.items[p.id].quantity += 1;
+      } else {
+        state.items[p.id] = { ...p, quantity: 1 };
+      }
+    },
+    increase: (state, action) => {
+      const id = action.payload;
+      if (state.items[id]) state.items[id].quantity += 1;
+    },
+    decrease: (state, action) => {
+      const id = action.payload;
+      if (state.items[id]) {
+        state.items[id].quantity -= 1;
+        if (state.items[id].quantity <= 0) delete state.items[id];
+      }
+    },
+    deleteItem: (state, action) => {
+      const id = action.payload;
+      delete state.items[id];
+    },
+    clearCart: (state) => {
+      state.items = {};
+    }
+  }
+});
+
+const { addItem, increase, decrease, deleteItem, clearCart } = cartSlice.actions;
+
+const store = configureStore({
+  reducer: {
+    products: productsSlice.reducer,
+    cart: cartSlice.reducer
+  }
+});
+
+// --------------------------
+// Selectors
+// --------------------------
+const selectProducts = (state) => state.products;
+const selectCartItems = (state) => Object.values(state.cart.items);
+const selectCartTotalItems = (state) => selectCartItems(state).reduce((s, it) => s + it.quantity, 0);
+const selectCartTotalPrice = (state) => selectCartItems(state).reduce((s, it) => s + it.quantity * it.price, 0);
+const selectCartMap = (state) => state.cart.items;
+
+// --------------------------
+// Components
+// --------------------------
+function Header() {
+  const total = useSelector(selectCartTotalItems);
+  return (
+    <header className="header">
+      <div className="brand"><Link to="/">GreenLeaf Plants</Link></div>
+      <nav>
+        <Link to="/products">Products</Link>
+        <Link to="/cart" className="cart-link">🛒<span className="cart-count">{total}</span></Link>
+      </nav>
+    </header>
+  );
+}
+
+function LandingPage() {
+  const navigate = useNavigate();
+  return (
+    <div className="landing">
+      <div className="hero" style={{ backgroundImage: 'url(https://images.unsplash.com/photo-1501004318641-b39e6451bec6?w=1200&h=600&fit=crop)' }}>
+        <div className="overlay">
+          <h1>GreenLeaf Plants</h1>
+          <p>We bring nature into your home — beautiful, easy-care houseplants for every space.</p>
+          <button onClick={() => navigate('/products')}>Get Started</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ProductCard({ product }) {
+  const dispatch = useDispatch();
+  const cartMap = useSelector(selectCartMap);
+  const inCart = !!cartMap[product.id];
+
+  const handleAdd = () => {
+    dispatch(addItem(product));
+  };
+
+  return (
+    <div className="product-card">
+      <img src={product.img} alt={product.name} />
+      <div className="product-info">
+        <h3>{product.name}</h3>
+        <p>${product.price.toFixed(2)}</p>
+        <button onClick={handleAdd} disabled={inCart}>{inCart ? 'Added' : 'Add to Cart'}</button>
+      </div>
+    </div>
+  );
+}
+
+function ProductsPage() {
+  const products = useSelector(selectProducts);
+
+  // Group into categories
+  const grouped = products.reduce((acc, p) => {
+    acc[p.category] = acc[p.category] || [];
+    acc[p.category].push(p);
+    return acc;
+  }, {});
+
+  return (
+    <div className="products-page">
+      <h2>Our Plants</h2>
+      {Object.entries(grouped).map(([category, items]) => (
+        <section key={category} className="category-section">
+          <h3>{category}</h3>
+          <div className="product-grid">
+            {items.map(p => <ProductCard key={p.id} product={p} />)}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function CartItem({ item }) {
+  const dispatch = useDispatch();
+  return (
+    <div className="cart-item">
+      <img src={item.img} alt={item.name} />
+      <div className="ci-info">
+        <h4>{item.name}</h4>
+        <p>Unit price: ${item.price.toFixed(2)}</p>
+      </div>
+      <div className="ci-controls">
+        <button onClick={() => dispatch(decrease(item.id))}>−</button>
+        <span className="qty">{item.quantity}</span>
+        <button onClick={() => dispatch(increase(item.id))}>+</button>
+        <button className="delete" onClick={() => dispatch(deleteItem(item.id))}>Delete</button>
+      </div>
+      <div className="ci-subtotal">${(item.price * item.quantity).toFixed(2)}</div>
+    </div>
+  );
+}
+
+function CartPage() {
+  const items = useSelector(selectCartItems);
+  const totalItems = useSelector(selectCartTotalItems);
+  const totalPrice = useSelector(selectCartTotalPrice);
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
+
+  return (
+    <div className="cart-page">
+      <h2>Your Shopping Cart</h2>
+      <div className="cart-summary">
+        <p>Total plants: {totalItems}</p>
+        <p>Total cost: ${totalPrice.toFixed(2)}</p>
+      </div>
+
+      <div className="cart-list">
+        {items.length === 0 ? <p>Your cart is empty.</p> : items.map(it => <CartItem key={it.id} item={it} />)}
+      </div>
+
+      <div className="cart-actions">
+        <button onClick={() => alert('Coming Soon')}>Checkout</button>
+        <button onClick={() => navigate('/products')}>Continue Shopping</button>
+        <button onClick={() => dispatch(clearCart())}>Clear Cart</button>
+      </div>
+    </div>
+  );
+}
+
+function App() {
+  return (
+    <div className="app">
+      <Header />
+      <main>
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/products" element={<ProductsPage />} />
+          <Route path="/cart" element={<CartPage />} />
+        </Routes>
+      </main>
+    </div>
+  );
+}
+
+// --------------------------
+// Render
+// --------------------------
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(
+  <Provider store={store}>
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  </Provider>
+);
+
+
+/*
+CSS (styles.css) - create this file in your project
+--------------------------------------------------
+body { font-family: Arial, sans-serif; margin:0; padding:0; }
+.header { display:flex; justify-content:space-between; align-items:center; padding:1rem 2rem; background:#fff; box-shadow:0 2px 6px rgba(0,0,0,0.08); }
+.brand a { font-weight:700; color: #2b7a2b; text-decoration:none; font-size:1.25rem }
+nav a { margin-left:1rem; text-decoration:none; color:#333 }
+.cart-link { position:relative }
+.cart-count { background:#2b7a2b; color:#fff; border-radius:50%; padding:0.15rem 0.45rem; margin-left:0.35rem }
+.hero { height:420px; background-size:cover; background-position:center; display:flex; align-items:center; justify-content:center }
+.overlay { background: rgba(0,0,0,0.35); color:#fff; padding:2rem; border-radius:8px; text-align:center }
+.overlay h1 { margin:0 0 0.5rem 0 }
+.overlay button { margin-top:1rem; padding:0.6rem 1rem; border:none; background:#fff; color:#2b7a2b; cursor:pointer; border-radius:6px }
+.products-page { padding:1.5rem 2rem }
+.category-section { margin-bottom:1.25rem }
+.product-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:1rem }
+.product-card { border:1px solid #eee; border-radius:8px; overflow:hidden; display:flex; flex-direction:column }
+.product-card img { width:100%; height:140px; object-fit:cover }
+.product-info { padding:0.75rem }
+.product-info h3 { margin:0 0 0.5rem 0 }
+.product-info button { padding:0.5rem 0.6rem; border:none; background:#2b7a2b; color:#fff; cursor:pointer; border-radius:6px }
+.product-info button[disabled] { background:#9aa99a; cursor:default }
+.cart-page { padding:1.5rem 2rem }
+.cart-item { display:grid; grid-template-columns:80px 1fr 200px 100px; gap:1rem; align-items:center; padding:0.75rem 0; border-bottom:1px solid #eee }
+.cart-item img { width:80px; height:80px; object-fit:cover; border-radius:6px }
+.ci-controls button { margin:0 0.25rem }
+.cart-actions { margin-top:1rem }
+*/
+
+// End of file
